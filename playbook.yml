@@ -1,0 +1,40 @@
+---
+- name: Deploy monitoring infrastructure
+  hosts: all
+  become: yes
+  gather_facts: yes
+  
+  tasks:
+    - name: Update apt package cache
+      apt:
+        update_cache: yes
+        cache_valid_time: 3600
+
+    - name: Install common packages
+      apt:
+        name: "{{ common_packages }}"
+        state: present
+
+- name: Configure common monitoring (node_exporter on all servers)
+  hosts: all
+  become: yes
+  roles:
+    - common
+
+- name: Configure web servers
+  hosts: webservers
+  become: yes
+  roles:
+    - webserver
+
+- name: Configure database servers
+  hosts: databases
+  become: yes
+  roles:
+    - database
+
+- name: Configure monitoring servers
+  hosts: monitoring
+  become: yes
+  roles:
+    - monitoring

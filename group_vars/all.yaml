@@ -1,0 +1,47 @@
+# Общие переменные
+common_packages:
+  - curl
+  - wget
+  - htop
+  - net-tools
+  - software-properties-common
+  - apt-transport-https
+  - gnupg
+
+# Прометеус конфигурация
+prometheus_version: 3.6.0
+prometheus_port: 9090
+prometheus_data_dir: /opt/prometheus/data
+
+# Grafana Enterprise configuration
+grafana_version: "12.2.0"
+grafana_package_version: "12.2.0_17949786146"
+grafana_checksum: "67e3e89a5d6b70a40f7abbb3c0e508337551763070babd573ef74adcbc3609c3"
+grafana_port: 3000
+grafana_admin_user: "admin"
+grafana_admin_password: "_N0v3mb3r2045"
+
+# Node Exporter
+node_exporter_version: 1.9.1
+node_exporter_port: 9100
+
+# Nginx Exporter
+nginx_exporter_version: 1.5.0
+nginx_exporter_port: 9113
+
+# Redis Exporter
+redis_exporter_version: 1.77.0
+redis_exporter_port: 9121
+
+# Alertmanager
+alertmanager_version: 0.25.0
+alertmanager_port: 9093
+
+# Network configuration
+service_ports:
+  - "{{ prometheus_port }}"
+  - "{{ grafana_port }}"
+  - "{{ node_exporter_port }}"
+  - "{{ nginx_exporter_port }}"
+  - "{{ redis_exporter_port }}"
+  - "{{ alertmanager_port }}"

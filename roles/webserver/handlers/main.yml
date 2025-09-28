@@ -1,0 +1,16 @@
+---
+- name: restart nginx
+  systemd:
+    name: nginx
+    state: restarted
+    daemon_reload: yes
+
+- name: reload nginx
+  command: nginx -s reload
+  when: nginx_test is succeeded
+
+- name: restart nginx exporter
+  systemd:
+    name: nginx_exporter
+    state: restarted
+    daemon_reload: yes

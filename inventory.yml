@@ -1,0 +1,17 @@
+all:
+  children:
+    webservers:
+      hosts:
+        web01:
+          ansible_host: "{{ ansible_host_web }}"
+          ansible_user: "{{ super_user }}"
+    databases:
+      hosts:
+        db01:
+          ansible_host: "{{ ansible_host_db }}"
+          ansible_user: "{{ super_user }}"
+    monitoring:
+      hosts:
+        mon01:
+          ansible_host: "{{ ansible_host_monitoring }}"
+          ansible_user: "{{ super_user }}"

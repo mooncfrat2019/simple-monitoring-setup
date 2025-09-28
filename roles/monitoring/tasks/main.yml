@@ -1,0 +1,298 @@
+---
+- name: Install required dependencies for Grafana
+  apt:
+    name:
+      - adduser
+      - libfontconfig1
+      - musl
+    state: present
+    update_cache: yes
+
+- name: Create temporary directory for downloads
+  file:
+    path: /tmp/grafana
+    state: directory
+    mode: '0755'
+
+- name: Copy Grafana Enterprise DEB package from local files
+  copy:
+    src: files/grafana-enterprise_12.2.0_linux_amd64.deb
+    dest: /tmp/grafana-enterprise.deb
+    mode: '0644'
+
+- name: Install Grafana Enterprise from DEB package
+  apt:
+    deb: "/tmp/grafana-enterprise.deb"
+    state: present
+
+- name: Verify Grafana installation
+  stat:
+    path: /usr/sbin/grafana-server
+  register: grafana_installed
+
+- name: Fail if Grafana not installed
+  fail:
+    msg: "Grafana Enterprise was not installed correctly"
+  when: not grafana_installed.stat.exists
+
+- name: Create prometheus user and directories
+  user:
+    name: prometheus
+    system: yes
+    shell: /bin/false
+    home: /opt/prometheus
+    state: present
+
+- name: Create prometheus directories
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: prometheus
+    group: prometheus
+    mode: '0755'
+  loop:
+    - "{{ prometheus_data_dir }}"
+    - /etc/prometheus
+    - /var/lib/prometheus
+
+- name: Check if Prometheus is already installed
+  stat:
+    path: /usr/local/bin/prometheus
+  register: prometheus_installed
+
+- name: Download Prometheus
+  get_url:
+    url: "https://github.com/prometheus/prometheus/releases/download/v{{ prometheus_version }}/prometheus-{{ prometheus_version }}.linux-amd64.tar.gz"
+    dest: /tmp/prometheus.tar.gz
+  when: not prometheus_installed.stat.exists
+
+- name: Extract Prometheus with proper path
+  unarchive:
+    src: /tmp/prometheus.tar.gz
+    dest: /tmp/
+    remote_src: yes
+  when: not prometheus_installed.stat.exists
+
+- name: Install Prometheus binaries from correct path
+  copy:
+    src: "/tmp/prometheus-{{ prometheus_version }}.linux-amd64/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    owner: root
+    group: root
+    mode: '0755'
+    remote_src: yes
+  loop:
+    - prometheus
+    - promtool
+  when: not prometheus_installed.stat.exists
+
+- name: Copy web UI directories if available
+  copy:
+    src: "/tmp/prometheus-{{ prometheus_version }}.linux-amd64/{{ item }}"
+    dest: "/etc/prometheus/{{ item }}"
+    owner: prometheus
+    group: prometheus
+    mode: '0755'
+    remote_src: yes
+  loop:
+    - consoles
+    - console_libraries
+  when: 
+    - not prometheus_installed.stat.exists
+  ignore_errors: yes
+
+- name: Deploy Prometheus configuration
+  template:
+    src: prometheus.yml.j2
+    dest: /etc/prometheus/prometheus.yml
+    owner: prometheus
+    group: prometheus
+    mode: '0644'
+  notify: restart prometheus
+
+- name: Deploy alert rules
+  template:
+    src: alerts.yml.j2
+    dest: /etc/prometheus/alerts.yml
+    owner: prometheus
+    group: prometheus
+    mode: '0644'
+  notify: restart prometheus
+
+- name: Create Prometheus systemd service
+  template:
+    src: prometheus.service.j2
+    dest: /etc/systemd/system/prometheus.service
+    mode: '0644'
+  notify: restart prometheus
+
+- name: Set ownership of Prometheus data directory
+  file:
+    path: "{{ prometheus_data_dir }}"
+    owner: prometheus
+    group: prometheus
+    recurse: yes
+
+- name: Configure Grafana
+  template:
+    src: grafana.ini.j2
+    dest: /etc/grafana/grafana.ini
+    mode: '0644'
+  notify: restart grafana
+
+- name: Create Grafana provisioning directories
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: grafana
+    group: grafana
+    mode: '0755'
+  loop:
+    - /etc/grafana/provisioning/dashboards
+    - /etc/grafana/provisioning/datasources
+    - /var/lib/grafana/dashboards
+
+- name: Deploy datasource configuration
+  template:
+    src: datasource.yaml.j2
+    dest: /etc/grafana/provisioning/datasources/prometheus.yaml
+    mode: '0644'
+  notify: restart grafana
+
+- name: Deploy dashboard configuration
+  template:
+    src: dashboards.yaml.j2
+    dest: /etc/grafana/provisioning/dashboards/dashboards.yaml
+    mode: '0644'
+  notify: restart grafana
+
+- name: Deploy Node Exporter dashboard
+  template:
+    src: node_exporter_dashboard.json.j2
+    dest: /var/lib/grafana/dashboards/node_exporter.json
+    owner: grafana
+    group: grafana
+    mode: '0644'
+  notify: restart grafana
+
+- name: Deploy Nginx dashboard
+  template:
+    src: nginx_dashboard.json.j2
+    dest: /var/lib/grafana/dashboards/nginx.json
+    owner: grafana
+    group: grafana
+    mode: '0644'
+  notify: restart grafana
+
+- name: Deploy Redis dashboard
+  template:
+    src: redis_dashboard.json.j2
+    dest: /var/lib/grafana/dashboards/redis.json
+    owner: grafana
+    group: grafana
+    mode: '0644'
+  notify: restart grafana
+
+- name: Deploy Prometheus dashboard
+  template:
+    src: prometheus_dashboard.json.j2
+    dest: /var/lib/grafana/dashboards/prometheus.json
+    owner: grafana
+    group: grafana
+    mode: '0644'
+  notify: restart grafana
+
+- name: Set Grafana admin password in configuration
+  lineinfile:
+    path: /etc/grafana/grafana.ini
+    regexp: '^admin_password ='
+    line: 'admin_password = {{ grafana_admin_password }}'
+    state: present
+  notify: restart grafana
+
+- name: Set Grafana admin user in configuration
+  lineinfile:
+    path: /etc/grafana/grafana.ini
+    regexp: '^admin_user ='
+    line: 'admin_user = {{ grafana_admin_user }}'
+    state: present
+  notify: restart grafana
+
+- name: Enable and start Prometheus service
+  systemd:
+    name: prometheus
+    enabled: yes
+    state: started
+    daemon_reload: yes
+
+- name: Enable and start Grafana service
+  systemd:
+    name: grafana-server
+    enabled: yes
+    state: started
+    daemon_reload: yes
+
+- name: Wait for Grafana to start
+  wait_for:
+    port: "{{ grafana_port }}"
+    host: 127.0.0.1
+    delay: 10
+    timeout: 120
+    state: started
+
+- name: Check if Grafana is ready
+  uri:
+    url: "http://localhost:{{ grafana_port }}/api/health"
+    method: GET
+    status_code: 200
+    timeout: 30
+  register: grafana_health
+  until: grafana_health.status == 200
+  retries: 10
+  delay: 5
+
+- name: Create admin user via Grafana API (if first run)
+  uri:
+    url: "http://localhost:{{ grafana_port }}/api/admin/users"
+    method: POST
+    body_format: json
+    body:
+      name: "Grafana Admin"
+      email: "admin@localhost"
+      login: "{{ grafana_admin_user }}"
+      password: "{{ grafana_admin_password }}"
+    status_code: 200, 412  # 412 if user already exists
+    headers:
+      Content-Type: "application/json"
+  ignore_errors: yes
+  when: not prometheus_installed.stat.exists
+
+- name: Set Prometheus as default datasource via API
+  uri:
+    url: "http://localhost:{{ grafana_port }}/api/datasources"
+    method: POST
+    body_format: json
+    body:
+      name: "Prometheus"
+      type: "prometheus"
+      access: "proxy"
+      url: "http://localhost:9090"
+      isDefault: true
+      jsonData:
+        timeInterval: "15s"
+    status_code: 200, 409  # 409 if datasource already exists
+    headers:
+      Content-Type: "application/json"
+  ignore_errors: yes
+  when: not prometheus_installed.stat.exists
+
+- name: Cleanup temporary files
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /tmp/prometheus.tar.gz
+    - /tmp/prometheus
+    - /tmp/promtool
+    - /tmp/grafana
+  ignore_errors: yes

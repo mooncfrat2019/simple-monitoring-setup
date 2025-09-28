@@ -1,0 +1,37 @@
+# Basic Redis configuration
+bind 0.0.0.0
+port 6379
+timeout 0
+tcp-keepalive 300
+
+# General
+daemonize yes
+pidfile /var/run/redis/redis-server.pid
+loglevel notice
+logfile /var/log/redis/redis-server.log
+
+# Snapshotting
+save 900 1
+save 300 10
+save 60 10000
+stop-writes-on-bgsave-error yes
+rdbcompression yes
+rdbchecksum yes
+dbfilename dump.rdb
+dir /var/lib/redis
+
+# Security
+# requirepass yourpassword  # Uncomment and set password if needed
+
+# Limits
+maxmemory 256mb
+maxmemory-policy allkeys-lru
+
+# Advanced
+hash-max-ziplist-entries 512
+hash-max-ziplist-value 64
+list-max-ziplist-size -2
+list-compress-depth 0
+set-max-intset-entries 512
+zset-max-ziplist-entries 128
+zset-max-ziplist-value 64

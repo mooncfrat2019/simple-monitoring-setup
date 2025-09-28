@@ -1,0 +1,127 @@
+---
+- name: Install nginx
+  apt:
+    name: nginx
+    state: present
+    update_cache: yes
+
+- name: Create web directory
+  file:
+    path: /var/www/html
+    state: directory
+    owner: www-data
+    group: www-data
+    mode: '0755'
+
+- name: Deploy index.html from files folder
+  copy:
+    src: web/index.html
+    dest: /var/www/html/index.html
+    owner: www-data
+    group: www-data
+    mode: '0644'
+
+- name: Configure nginx with status page
+  template:
+    src: nginx.conf.j2
+    dest: /etc/nginx/sites-available/default
+  notify: restart nginx
+
+- name: Enable and start nginx
+  systemd:
+    name: nginx
+    enabled: yes
+    state: started
+
+- name: Wait for nginx to start
+  wait_for:
+    port: 80
+    delay: 5
+    timeout: 30
+
+- name: Test nginx configuration
+  command: nginx -t
+  register: nginx_test
+  changed_when: false
+
+- name: Display nginx test result
+  debug:
+    var: nginx_test.stdout
+
+- name: Download nginx exporter from official repository
+  get_url:
+    url: "https://github.com/nginx/nginx-prometheus-exporter/releases/download/v1.5.0/nginx-prometheus-exporter_1.5.0_linux_amd64.tar.gz"
+    dest: /tmp/nginx_exporter.tar.gz
+
+- name: Create temp directory for extraction
+  file:
+    path: /tmp/nginx_exporter
+    state: directory
+    mode: '0755'
+
+- name: Extract nginx exporter
+  unarchive:
+    src: /tmp/nginx_exporter.tar.gz
+    dest: /tmp/nginx_exporter
+    remote_src: yes
+
+- name: Find the nginx exporter binary
+  find:
+    paths: /tmp/nginx_exporter
+    patterns: "nginx-prometheus-exporter"
+    file_type: file
+    recurse: yes
+  register: exporter_binary_found
+
+- name: Install nginx exporter binary
+  copy:
+    src: "{{ exporter_binary_found.files[0].path }}"
+    dest: /usr/local/bin/nginx-prometheus-exporter
+    owner: root
+    group: root
+    mode: '0755'
+    remote_src: yes
+  when: exporter_binary_found.files | length > 0
+
+- name: Create nginx exporter systemd service
+  template:
+    src: nginx_exporter.service.j2
+    dest: /etc/systemd/system/nginx_exporter.service
+
+- name: Enable and start nginx exporter
+  systemd:
+    name: nginx_exporter
+    enabled: yes
+    state: started
+    daemon_reload: yes
+
+- name: Wait for nginx exporter to start
+  wait_for:
+    port: "{{ nginx_exporter_port }}"
+    delay: 5
+    timeout: 30
+
+- name: Test nginx status page
+  uri:
+    url: http://127.0.0.1/nginx_status
+    method: GET
+    status_code: 200
+  register: nginx_status_test
+  ignore_errors: yes
+
+- name: Test nginx exporter metrics
+  uri:
+    url: http://127.0.0.1:{{ nginx_exporter_port }}/metrics
+    method: GET
+    status_code: 200
+  register: nginx_exporter_test
+  ignore_errors: yes
+
+- name: Cleanup temp files
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /tmp/nginx_exporter.tar.gz
+    - /tmp/nginx_exporter
+  ignore_errors: yes

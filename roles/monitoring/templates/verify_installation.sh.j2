@@ -1,0 +1,21 @@
+#!/bin/bash
+echo "=== Verification Script ==="
+
+# Check services status
+echo "1. Checking services status:"
+systemctl is-active prometheus && echo "Prometheus: ✅" || echo "Prometheus: ❌"
+systemctl is-active grafana-server && echo "Grafana: ✅" || echo "Grafana: ❌"
+
+# Check ports
+echo -e "\n2. Checking open ports:"
+netstat -tlnp | grep -E ":({% for port in service_ports %}{{ port }}{% if not loop.last %}|{% endif %}{% endfor %})"
+
+# Check Prometheus targets
+echo -e "\n3. Checking Prometheus targets:"
+curl -s http://localhost:{{ prometheus_port }}/api/v1/targets | jq '.data.activeTargets[] | {job: .discoveredLabels.job, instance: .discoveredLabels.instance, health: .health}'
+
+# Check Grafana health
+echo -e "\n4. Checking Grafana health:"
+curl -s http://localhost:{{ grafana_port }}/api/health | jq .
+
+echo -e "\n=== Verification Complete ==="

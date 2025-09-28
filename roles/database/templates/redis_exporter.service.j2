@@ -1,0 +1,19 @@
+[Unit]
+Description=Redis Prometheus Exporter
+Documentation=https://github.com/oliver006/redis_exporter
+Wants=network-online.target
+After=network-online.target redis-server.service
+
+[Service]
+Type=simple
+User=prometheus
+Group=prometheus
+ExecStart=/usr/local/bin/redis_exporter \
+  --web.listen-address=:{{ redis_exporter_port }} \
+  --redis.addr=redis://localhost:6379 \
+  --redis-only-metrics \
+  --include-system-metrics
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

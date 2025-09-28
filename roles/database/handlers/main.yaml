@@ -1,0 +1,12 @@
+---
+- name: restart redis
+  systemd:
+    name: redis-server
+    state: restarted
+    daemon_reload: yes
+
+- name: restart redis exporter
+  systemd:
+    name: redis_exporter
+    state: restarted
+    daemon_reload: yes

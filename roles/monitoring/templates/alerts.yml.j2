@@ -1,0 +1,68 @@
+groups:
+  - name: node_alerts
+    rules:
+      - alert: NodeDown
+        expr: up{job="node_exporter"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          environment: production
+        annotations:
+          summary: "Node {% raw %}{{ $labels.instance }}{% endraw %} is down"
+          description: "Node {% raw %}{{ $labels.instance }}{% endraw %} has been down for more than 2 minutes. This affects service availability."
+
+      - alert: HighCPUUsage
+        expr: 100 - (avg by (instance) (irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage on {% raw %}{{ $labels.instance }}{% endraw %}"
+          description: "CPU usage is above 80% for 5 minutes on {% raw %}{{ $labels.instance }}{% endraw %}"
+
+      - alert: HighMemoryUsage
+        expr: (node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) / node_memory_MemTotal_bytes * 100 > 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage on {% raw %}{{ $labels.instance }}{% endraw %}"
+          description: "Memory usage is above 90% for 5 minutes on {% raw %}{{ $labels.instance }}{% endraw %}"
+
+      - alert: DiskSpaceCritical
+        expr: (1 - node_filesystem_avail_bytes{fstype!="tmpfs"} / node_filesystem_size_bytes{fstype!="tmpfs"}) * 100 > 95
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Disk space critical on {% raw %}{{ $labels.instance }}{% endraw %}"
+          description: "Disk usage is above 95% on {% raw %}{{ $labels.device }}{% endraw %} mounted at {% raw %}{{ $labels.mountpoint }}{% endraw %}"
+
+  - name: service_alerts
+    rules:
+      - alert: NginxDown
+        expr: nginx_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Nginx is down on {% raw %}{{ $labels.instance }}{% endraw %}"
+          description: "Nginx exporter cannot connect to nginx for more than 1 minute"
+
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis is down on {% raw %}{{ $labels.instance }}{% endraw %}"
+          description: "Redis exporter cannot connect to redis for more than 1 minute"
+
+      - alert: PrometheusDown
+        expr: up{job="prometheus"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Prometheus is down"
+          description: "Prometheus instance is not scraping metrics"
